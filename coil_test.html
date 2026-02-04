@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Three.js Helix</title>
+  <style>
+    body { margin: 0; overflow: hidden; background-color: #ffffff;}
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <div>
+    <div>
+      <canvas id="coil_canvas" width="600" height="800"></canvas>
+    </div>
+    <div>diameter: <input type="range" id="coil_diameter" min="1" max="10" step="0.01" style="width: 500px"><output id="coil_diameter_value"></output></div>
+    <div>tube radius: <input type="range" id="tube_radius" min="0.18" max="0.32" step="0.07" style="width: 500px"><output id="tube_radius_value"></output></div>
+    <div>pitch: <input type="range" id="coil_step" min="0.18" max="2" step="0.01" style="width: 500px"><output id="coil_step_value"></output></div>
+    <div>height: <input type="range" id="coil_height" min="3" max="20" step="0.01" style="width: 500px"><output id="coil_height_value"></output></div>
+    <div>pipe lenght: <output id="pipe_length"></output></div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+    let canvReference = document.getElementById("coil_canvas");
+
+    // input sliders
+    let coil_diameter = document.getElementById("coil_diameter");
+    let coil_diameter_value = document.getElementById("coil_diameter_value");
+    let tube_radius = document.getElementById("tube_radius");
+    let tube_radius_value = document.getElementById("tube_radius_value");
+    let coil_step = document.getElementById("coil_step");
+    let coil_step_value = document.getElementById("coil_step_value");
+    let coil_height = document.getElementById("coil_height");
+    let coil_height_value = document.getElementById("coil_height_value");
+
+    coil_diameter_value.textContent = Math.round(coil_diameter.value * 100);
+    tube_radius_value.textContent = tube_radius.value;
+    coil_step_value.textContent = coil_step.value;
+    coil_height_value.textContent = Math.round(coil_height.value * 100);
+
+    // Scene
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
+
+    // Camera
+    const camera = new THREE.PerspectiveCamera(40, canvReference.width / canvReference.height, 1, 1000);
+    camera.position.set(40, 40, 0);
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true, canvas: canvReference });
+    renderer.setSize(canvReference.width, canvReference.height);
+    document.body.appendChild(renderer.domElement);
+
+    // Controls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 10, 0); // look upward
+    controls.update();
+
+    // Lights
+    scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
+    dirLight.position.set(10, 20, 10);
+    scene.add(dirLight);
+
+    // XYZ axis
+    const axesHelper = new THREE.AxesHelper(5); // size = length of axes
+    scene.add(axesHelper);
+
+    // Grid
+    const gridHelper = new THREE.GridHelper(100, 100, 0xd4d4d4, 0xf0f0f0);
+    scene.add(gridHelper);
+
+    // --------------------
+    // Helix Curve
+    // --------------------
+    class HelixCurve extends THREE.Curve {
+      constructor(radius, pitch, height) {
+        super();
+        this.radius = radius;
+        this.pitch = pitch;
+        this.height = height;
+      }
+
+      getPoint(t) {
+        const turns = this.height / this.pitch;
+        const angle = 2 * Math.PI * turns * t;
+
+        const y = this.height * t;
+        const x = this.radius * Math.cos(angle);
+        const z = this.radius * Math.sin(angle);
+
+        return new THREE.Vector3(x, y, z);
+      }
+    }
+
+//const newGeometry = createHelixGeometry(params);
+//helix.geometry.dispose();   // free old geometry
+//helix.geometry = newGeometry;
+
+    // --------------------
+    // Parameters
+    // --------------------
+    let diameter = coil_diameter.value;   // helix diameter
+    let radius = tube_radius.value; //0.4; // tube radius
+    let step = coil_step.value;      // distance between turns (pitch)
+    let height = coil_height.value;
+
+    let turns = height / step;      // number of loops
+
+    calculateLength();
+
+    function calculateLength() {
+      let length = 0;
+
+      const turns = height / step; 
+      
+      length = turns * Math.sqrt(Math.pow(Math.PI * diameter, 2) + Math.pow(step, 2));
+
+      let pipe_length_element = document.getElementById("pipe_length");
+      pipe_length_element.textContent = length;
+    }
+
+    function createTube() {
+      // Create helix
+      let helix_curve = new HelixCurve(diameter / 2, step, height);
+      //console.log(helix_curve.getPoint(0));
+      //console.log(helix_curve.getPoint(1));
+      return new THREE.TubeGeometry(helix_curve, 1600, radius, 32, false);
+    }
+
+    function createCoil(tube_geometry) {
+      const material = new THREE.MeshStandardMaterial({
+        color: 0xf6f6f6,
+        metalness: 0.6,
+        roughness: 0.2
+      });
+
+      return new THREE.Mesh(tube_geometry, material);
+    }
+
+    let tube_geometry = createTube();
+
+    let coil = createCoil(tube_geometry);
+
+    scene.add(coil);
+
+    // Animation loop
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = canvReference.width / canvReference.height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(canvReference.width, canvReference.height);
+    });
+
+
+
+    coil_diameter.addEventListener("input", (event) => {
+      coil_diameter_value.textContent = Math.round(event.target.value * 100);
+      diameter = event.target.value;
+
+      scene.remove(coil);
+      tube_geometry = createTube();
+      coil = createCoil(tube_geometry);
+      scene.add(coil);
+      calculateLength();
+    });
+
+    tube_radius.addEventListener("input", (event) => {
+      tube_radius_value.textContent = event.target.value;
+      radius = event.target.value;
+
+      scene.remove(coil);
+      tube_geometry = createTube();
+      coil = createCoil(tube_geometry);
+      scene.add(coil);
+      calculateLength();
+    });
+
+    coil_step.addEventListener("input", (event) => {
+      coil_step_value.textContent = event.target.value;
+      step = event.target.value;
+
+      scene.remove(coil);
+      tube_geometry = createTube();
+      coil = createCoil(tube_geometry);
+      scene.add(coil);
+      calculateLength();
+    });
+
+    coil_height.addEventListener("input", (event) => {
+      coil_height_value.textContent = Math.round(event.target.value * 100);
+      height = event.target.value;
+
+      scene.remove(coil);
+      tube_geometry = createTube();
+      coil = createCoil(tube_geometry);
+      scene.add(coil);
+      calculateLength();
+    });
+  </script>
+
+</body>
+</html>
